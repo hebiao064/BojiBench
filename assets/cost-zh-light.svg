@@ -63,5 +63,5 @@
 <text x="85.5" y="374.1" font-size="12" fill="#5f6974" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">不思考</text>
 <text x="161.5" y="370.1" font-size="13" fill="#2b3138" font-weight="600" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Claude Haiku 5.5</text>
 <text x="161.5" y="385.1" font-size="12" fill="#5f6974" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">不思考</text>
-<text x="0.0" y="520.3" font-size="12.5" fill="#5f6974">没画进来的：现在的本机做法免费，全对 36.5%。</text>
+<text x="0.0" y="520.3" font-size="12.5" fill="#5f6974">没画进来的：现在的本机做法免费，全对 36.5%；Grok 用的是会员额度，没有单价。</text>
 </svg>
