@@ -366,6 +366,26 @@ class Homepage(unittest.TestCase):
             self.assertNotIn("<image", text)
             self.assertNotRegex(text, r"https?://(?!www\.w3\.org)")
 
+    def test_one_effort_each(self):
+        """每个型号只上榜一档思考强度，都开同一档时名字后面不写"""
+        clouds = [r for r in self.rows if r.get("model")]
+        self.assertEqual(len({r["model"] for r in clouds}), len(clouds))
+        self.assertEqual({r["effort"] for r in clouds}, {charts.same_effort(self.config)})
+        for r in clouds:
+            self.assertEqual(charts.names(r, self.config, "zh"), (r["name"], ""))
+        self.assertIn(charts.effort_note(self.config, "zh"), self.read("README.md"))
+        self.assertIn(charts.effort_note(self.config, "en"), self.read("README.en.md"))
+
+    def test_pick(self):
+        """推荐过了“极大概率”那条线的里面最便宜的，不随第一名是谁变；都没过线就选第一名"""
+        row = lambda name, k, silent, dollars: {"id": name, "model": name, "complete": True, "all": score.rate(range(521), lambda i: i < k), "silent": score.rate(range(521), lambda i: i < silent), "dollars_per_1000": dollars}
+        best, cheap, risky = row("best", 514, 2, 7.6), row("cheap", 497, 10, .95), row("risky", 497, 26, .3)
+        pick = lambda *rows: charts.pick({"rows": list(rows)}, self.config)["id"]
+        self.assertEqual(pick(cheap, risky), "cheap")
+        self.assertEqual(pick(best, cheap, risky), "cheap")
+        self.assertEqual(pick(best, risky), "best")
+        self.assertEqual(pick(risky), "risky")
+
     def test_costs_are_estimates(self):
         """走会员没有单独扣费：GPT 和 Claude 用 1.0.1 直接调接口时量到的长度和命中率，Grok 用这次的命中率"""
         api = json.loads(self.read("results/api_tokens.json"))["rows"]
@@ -395,7 +415,8 @@ class Homepage(unittest.TestCase):
             self.assertEqual(sum(x["k"] for x in r["level"].values()), r["all"]["k"])
             self.assertEqual((r["ambiguous"]["ask"]["n"], r["ambiguous"]["needless"]["n"], r["no_swap"]["n"]), (32, 32, 517))
             self.assertLessEqual(r["all"]["k"] - r["no_swap"]["k"], 4)
-        self.assertEqual(len([r for r in self.rows if r.get("model")]), 13)
+        listed = {e["id"] for e in self.config["entrants"] if e.get("model") and charts.on_board(e, self.config)}
+        self.assertEqual({r["id"] for r in self.rows if r.get("model")}, listed)  # 名单上的都跑完了，撤下的不在里面
         old = json.loads(self.read("results/history/1.0.1.json"))
         self.assertEqual((old["version"]["version"], old["rows"][0]["all"]["n"]), ("1.0.1", 367))
         self.assertIn("results/history/1.0.1.md", self.read("README.md"))

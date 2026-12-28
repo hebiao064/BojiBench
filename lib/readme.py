@@ -28,6 +28,10 @@ def cost_notes(clouds, pick, name, config, zh):
     each = ("，" if zh else ", ").join("%s %.0f%%" % (name(r), r["cache_hit"] * 100) for r in sorted(grok, key=charts.price, reverse=True))
     out = [charts.COST_NOTE[0 if zh else 1] + (" GPT 和 Claude 按 1.0.1 直接调接口时量到的提示词长度和缓存命中率算，输出按这次的算。" if zh else " GPT and Claude use the prompt sizes and cache hit rates measured over the API in 1.0.1, with this run's output.").replace(" GPT 和", "GPT 和")
            + (("Grok 没有直接调过接口，用这次在命令行里量到的命中率：%s。" if zh else " Grok was never called over the API, so it uses the hit rates measured in its command-line tool this time: %s.") % each if grok else "")]
+    model = {e["id"]: e.get("model") for e in config["entrants"]}
+    for r in clouds:
+        if r.get("like") and model[r["like"]] != r["model"]:  # 1.0.1 没测过的，借用同一家别的型号
+            out[0] += ("%s 上次没测，借用 %s 的。" if zh else " %s was not in 1.0.1, so it borrows the figures of %s.") % (name(r), config["models"][model[r["like"]]]["name"])
     dear = max(clouds, key=full)
     out.append(("跑分是连续发的，缓存命中率高。真实使用时句子隔得久，各家费用都会更高。完全没命中、全按普通输入价算，每千句 %s 约 $%.1f，%s 约 $%.1f。" if zh else
                 "The benchmark sends commands back to back, so cache hit rates are high. Real commands are further apart, so every model would cost more. With no cache hits, at the plain input price, 1,000 commands cost about $%.1f on %s and $%.1f on %s.") % (
@@ -42,17 +46,17 @@ def facts(result, config):
     top, local = clouds[0], next(r for r in rows if charts.is_now(r))
     n = sum(score.in_total(q) for q in result["questions"])
     tied = charts.tied(result)
-    pick = charts.pick(result)
-    line = config["rules"]["reach"]
-    reach = [r for r in clouds if r["all"]["rate"] >= line["right"] and r["silent"]["rate"] <= line["silent"]]
-    cheap = min(reach, key=charts.price) if reach else None
+    pick = charts.pick(result, config)
+    line, high = config["rules"]["reach"], config["rules"]["very_likely"]
+    reach, very = [[r for r in clouds if charts.passes(r, config, k)] for k in ("reach", "very_likely")]
     pct = lambda x, d=1: "–" if x.get("rate") is None else "%.*f%%" % (d, x["rate"] * 100)
     span = lambda x: "%.1f–%.1f" % (x["lo"] * 100, x["hi"] * 100)
     out = {}
     for lang in ("zh", "en"):
         zh = lang == "zh"
         name = lambda r: charts.names(r, config, lang)[0]
-        full = lambda r: "%s%s" % (name(r), "（%s）" % charts.names(r, config, lang)[1] if zh else " (%s)" % charts.names(r, config, lang)[1]) if r.get("model") else name(r)
+        how = lambda r: charts.names(r, config, lang)[1]
+        full = lambda r: name(r) + (("（%s）" if zh else " (%s)") % how(r) if how(r) else "")
         some = lambda rs: ("、" if zh else ", ").join(full(r) for r in rs)
         dollars = lambda r: ("约 $%.2g" if zh else "~$%.2g") % charts.price(r)
         each = lambda rs, say: ("，" if zh else ", ").join("%s %s" % (full(r), say(r)) for r in rs)
@@ -66,26 +70,38 @@ def facts(result, config):
         alt["questions"] = "题目分布：四类口令和十一种难点各有多少题" if zh else "How many questions fall into each of the four kinds and eleven difficulties"
         f = {"pic-" + k: picture(k, lang, v) for k, v in alt.items()}
         f["count"] = str(n)
+        ratio = lambda r: charts.price(r) / charts.price(top) * 100
         if pick is top:
-            f["summary"] = "**默认推荐 %s。** 它分最高，和它分不出高低的型号里也数它最便宜。" % full(pick) if zh else "**Default pick: %s.** It has the top score and is the cheapest of the models tied with it." % full(pick)
+            f["summary"] = "**默认推荐 %s。** 它分最高，过了高线的型号里也数它最便宜。" % full(pick) if zh else "**Default pick: %s.** It has the top score and is the cheapest model above the higher bar." % full(pick)
         else:
-            f["summary"] = ("**默认推荐 %s。** 它和最高分的 %s 分不出高低，费用只有后者的 %.0f%%。" if zh else "**Default pick: %s.** It ties with the leader, %s, at %.0f%% of the cost.") % (full(pick), full(top), charts.price(pick) / charts.price(top) * 100)
+            more = (top["all"]["rate"] - pick["all"]["rate"]) * 100
+            f["summary"] = ("**最准的是 %s，默认推荐 %s。** 过了高线的型号里它最便宜，费用只有 %s 的 %.0f%%，代价是每 100 句多错 %.1f 句。" % (full(top), full(pick), full(top), ratio(pick), more) if zh else
+                            "**%s is the most accurate. The default pick is %s.** It is the cheapest model above the higher bar, at %.0f%% of the cost of %s, and gets %.1f more commands wrong per 100." % (full(top), full(pick), ratio(pick), full(top), more))
         f["summary"] += ("现在 App 里的本机做法全对 %s。" if zh else " The app's current on-device path gets %s fully right.") % pct(local["all"])
         gap = tied[0]["all"]["k"] - tied[-1]["all"]["k"]
         p = charts.versus(result, top, tied[-1])
-        near = "" if p >= .1 else "%s 离得最远，刚好没到能分出高低的线（p=%.2f）。" % (full(tied[-1]), p) if zh else " %s is the furthest behind and only just inside the tie (p=%.2f)." % (full(tied[-1]), p)
-        f["tie"] = ("- **前 %d 名分不出高低。** %s，在 %d 题里最多差 %d 题，谁排前面不要当真。" % (len(tied), some(tied), n, gap) + near if zh else "- **The top %d are tied.** %s differ by at most %d of %d questions. Don't read anything into their order." % (len(tied), some(tied), gap, n) + near
-                    ) if len(tied) > 1 else ("- **%s 排第一，而且逐题比确实比别的好。**" % full(top) if zh else "- **%s leads, and the question-by-question comparison backs it up.**" % full(top))
+        edge = p < .1  # 刚好没到能分出高低的线
+        if len(tied) == 1:
+            f["tie"] = "- **%s 排第一，而且逐题比确实比别的好。**" % full(top) if zh else "- **%s leads, and the question-by-question comparison backs it up.**" % full(top)
+        elif len(tied) == 2:
+            f["tie"] = ("- **%s 和 %s 分不出高低。** %d 题里只差 %d 题%s。" % (full(top), full(tied[1]), n, gap, "，刚好没到能分出高低的线（p=%.2f）" % p if edge else "") if zh else
+                        "- **%s and %s are tied.** They are %d of %d questions apart%s." % (full(top), full(tied[1]), gap, n, ", only just inside the tie (p=%.2f)" % p if edge else ""))
+        else:
+            f["tie"] = ("- **前 %d 名分不出高低。** %s，在 %d 题里最多差 %d 题，谁排前面不要当真。" % (len(tied), some(tied), n, gap) + ("%s 离得最远，刚好没到能分出高低的线（p=%.2f）。" % (full(tied[-1]), p) if edge else "") if zh else
+                        "- **The top %d are tied.** %s differ by at most %d of %d questions. Don't read anything into their order." % (len(tied), some(tied), gap, n) + (" %s is the furthest behind and only just inside the tie (p=%.2f)." % (full(tied[-1]), p) if edge else ""))
         bad = sum(r["bad_format"]["k"] for r in clouds)
-        f["tie"] += "\n" + (("- **三家都走会员的命令行工具，没有直接调接口。** 不强制格式，前面还带着各家去不掉的自带说明。%s。1.0.1 版是直接调接口测的，题也少，[两版分数不能比](results/history/1.0.1.md)。" if zh else
-                             "- **All three companies ran through their subscription command-line tools, not the API.** The output format was not enforced, and each tool puts its own instructions first. %s. Version 1.0.1 used the API and fewer questions, so [the two sets of scores can't be compared](results/history/1.0.1.md).") %
-                            (("格式不对的一共 %d 句，算答错" % bad if bad else "这次格式全部合格") if zh else ("%d %s a bad format and count%s as wrong" % ((bad,) + (("reply had", "s") if bad == 1 else ("replies had", ""))) if bad else "Every reply was in the right format")))
+        f["tie"] += "\n" + (("- **三家都走会员的命令行工具，没有直接调接口。** %s不强制格式，前面还带着各家去不掉的自带说明。%s。1.0.1 版是直接调接口测的，题也少，[两版分数不能比](results/history/1.0.1.md)。" if zh else
+                             "- **All three companies ran through their subscription command-line tools, not the API.** %sThe output format was not enforced, and each tool puts its own instructions first. %s. Version 1.0.1 used the API and fewer questions, so [the two sets of scores can't be compared](results/history/1.0.1.md).") %
+                            (charts.effort_note(config, lang) + ("" if zh or not charts.same_effort(config) else " "), ("格式不对的一共 %d 句，算答错" % bad if bad else "这次格式全部合格") if zh else ("%d %s a bad format and count%s as wrong" % ((bad,) + (("reply had", "s") if bad == 1 else ("replies had", ""))) if bad else "Every reply was in the right format")))
         idle = [r for r in clouds if r["provider"] == "openai"]
         most, luna = max(r["tokens"]["thinking"] for r in idle), [r for r in idle if r["model"] == "gpt-6-luna"]
-        f["tie"] += "\n" + (("- **GPT 走会员时几乎不思考。** 平均每句最多 %.0f 个思考 token，同一个型号的几档实际上差不多。GPT-6 Luna 看起来受影响最大：三档都只对七成左右，不能用来判断它直接调接口时的水平。" if zh else
-                             "- **GPT barely thinks through the subscription.** It averages at most %.0f thinking tokens per command, so the effort levels of one model are close to the same setup. GPT-6 Luna looks hit hardest: about 70%% at every level, which says little about how it does over the API.") % most if luna and max(r["all"]["rate"] for r in luna) < .75 else "")
-        f["cost-note"] = (("达标的型号里最便宜的是 %s：每千句%s，全对 %s，悄悄改错 %s。" if zh else "The cheapest model that clears the bar is %s: %s per 1,000 commands, %s fully right, %s silent errors.") % (full(cheap), dollars(cheap), pct(cheap["all"]), pct(cheap["silent"])) if cheap else "没有型号达标。" if zh else "No model clears the bar.")
-        f["cost-note"] += ("达标指全对至少 %d%%、悄悄改错不超过 %d%%，是跑分前定的。" if zh else " The bar was set before the runs: at least %d%% fully right and at most %d%% silent errors.") % (line["right"] * 100, line["silent"] * 100) + ("" if zh else " ") + charts.COST_NOTE[0 if zh else 1]
+        f["tie"] += "\n" + (("- **GPT 走会员时几乎不思考。** 平均每句最多 %.0f 个思考 token。GPT-6 Luna 看起来受影响最大：只对七成左右，不能用来判断它直接调接口时的水平。" if zh else
+                             "- **GPT barely thinks through the subscription.** It averages at most %.0f thinking tokens per command. GPT-6 Luna looks hit hardest: about 70%% right, which says little about how it does over the API.") % most if luna and max(r["all"]["rate"] for r in luna) < .75 else "")
+        say = lambda r: ("%s，每千句%s，全对 %s，悄悄改错 %s" if zh else "%s, %s per 1,000 commands, %s fully right, %s silent errors") % (full(r), dollars(r), pct(r["all"]), pct(r["silent"]))
+        best = lambda rs: say(min(rs, key=charts.price)) if rs else ("没有" if zh else "none")
+        f["cost-note"] = (("跑分前定了两条线，下面是过线的型号里最便宜的：\n\n- 低线（全对至少 %d%%，悄悄改错不超过 %d%%）：%s。\n- 高线（误差范围的下限也不低于 %d%%，悄悄改错不超过 %d%%）：%s。\n\n" if zh else
+                           "Two bars were set before the runs. The cheapest model above each:\n\n- Lower bar (at least %d%% fully right, at most %d%% silent errors): %s.\n- Higher bar (the low end of the 95%% interval is at least %d%%, at most %d%% silent errors): %s.\n\n") %
+                          (line["right"] * 100, line["silent"] * 100, best(reach), high["right_low"] * 100, high["silent"] * 100, best(very))) + charts.COST_NOTE[0 if zh else 1]
 
         def table(head, cells):
             return "\n".join(["| " + " | ".join(head) + " |", "| --- |" + " ---: |" * (len(head) - 1)] + ["| " + " | ".join([full(r)] + cells(r)) + " |" for r in rows])

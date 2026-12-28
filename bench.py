@@ -28,7 +28,7 @@ def entrants(only=None):
             raise SystemExit("models.json 里没有：%s。可选：%s" % ("、".join(missing), "、".join(e["id"] for e in all_)))
         all_ = [e for e in all_ if e["id"] in ids]
     else:
-        all_ = [e for e in all_ if e.get("fixed") or e.get("round", 1) == CONFIG["round"]]
+        all_ = [e for e in all_ if charts.on_board(e, CONFIG)]
     return [dict(e, name=title(e)) for e in all_]
 
 
@@ -36,6 +36,8 @@ def title(e):
     if e.get("name"):
         return e["name"]
     how = {"none": "不思考", "off": "不思考", "low": "低", "medium": "中", "high": "高", "xhigh": "很高", "max": "最高"}[e["effort"]]
+    if charts.on_board(e, CONFIG) and e["effort"] == charts.same_effort(CONFIG):
+        return CONFIG["models"][e["model"]]["name"]  # 上榜的都开同一档，名字里就不写了
     return "%s · %s" % (CONFIG["models"][e["model"]]["name"], how if how == "不思考" else "思考" + how)
 
 
