@@ -27,6 +27,8 @@ def entrants(only=None):
         if missing:
             raise SystemExit("models.json 里没有：%s。可选：%s" % ("、".join(missing), "、".join(e["id"] for e in all_)))
         all_ = [e for e in all_ if e["id"] in ids]
+    else:
+        all_ = [e for e in all_ if e.get("round", 1) == CONFIG.get("round", 1)]
     return [dict(e, name=title(e)) for e in all_]
 
 

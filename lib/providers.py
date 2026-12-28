@@ -448,6 +448,7 @@ class PlanClient:
     def __init__(self, provider):
         self.kind, self.provider, self.limits = TYPES[provider["type"]], provider, provider["limits"]
         self.path, self.lock, self.count, self.over = os.path.expanduser(provider["command"]), threading.Lock(), 0, None
+        self.turn, self.running = threading.Condition(), 0
         if not os.path.exists(self.path):
             raise KeyMissing("没装 " + provider["command"])
         # 环境变量只留这几个，OPENAI_API_KEY、ANTHROPIC_API_KEY、XAI_API_KEY 之类的都带不进去。USER 是 Claude 找登录信息要用的
@@ -501,12 +502,27 @@ class PlanClient:
             if now["week"] >= self.limits["week_stop"]:
                 raise Refused("本周额度已经用了 %g%%，快到头了，停下" % now["week"])
             self.used = now
+            with PlanClient.busy, open(self.SAVED.replace("usage", "now-" + self.provider["type"]), "w") as f:
+                json.dump({**now, "start": start, "time": time.time()}, f)  # 看进度用
             if now["short"] is None or now["short"] < self.limits["short_percent"]:
                 return now
             print("  5 小时额度用到 %g%%，等重置再继续" % now["short"], flush=True)
             time.sleep(300)
 
-    def ask(self, model, effort, prompt, schema, tries=5):
+    def ask(self, *job):
+        """电脑负载超过 100 时，同时最多 2 句，别的程序也要用电脑"""
+        with self.turn:
+            while self.running >= 2 and os.getloadavg()[0] > 100:
+                self.turn.wait(10)
+            self.running += 1
+        try:
+            return self._ask(*job)
+        finally:
+            with self.turn:
+                self.running -= 1
+                self.turn.notify_all()
+
+    def _ask(self, model, effort, prompt, schema, tries=5):
         with self.lock:
             if self.over:
                 raise self.over
