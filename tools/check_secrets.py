@@ -10,6 +10,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 git = lambda *a: subprocess.run(["git", "-C", ROOT, *a], capture_output=True).stdout
 exact = {}
 for name, p in json.load(open(os.path.join(ROOT, "models.json")))["providers"].items():
+    if "key" not in p:
+        continue  # 走会员命令行的没有 key，也不去读它的登录凭据
     try:
         exact["%s 的 key" % name] = providers.read_key(p["key"]).encode()
     except providers.KeyMissing:
