@@ -3,7 +3,7 @@
 所有模型收到的说明、状态和回答格式完全一样，都来自 App 自己的 CloudPrompt。
 加一家新厂商：接口和下面某一种一样时，只在 models.json 里加几行；不一样时在 TYPES 里加一项。
 """
-import http.client, json, os, socket, ssl, subprocess, tempfile, threading, time
+import http.client, json, os, re, socket, ssl, subprocess, tempfile, threading, time
 from urllib.parse import urlsplit
 
 MAX_TOKENS = 4000
@@ -130,7 +130,150 @@ class GrokCLI:
         return r.get("text") or "", usage, "ok" if r.get("stopReason") == "end_turn" else str(r.get("stopReason"))
 
 
-TYPES = {"openai-responses": OpenAIResponses, "anthropic-messages": AnthropicMessages, "openai-chat": OpenAIChat, "grok-cli": GrokCLI}
+# ---- 2.0 用的会员通道：三家条件尽量一样 ----
+# 同一条提问（GrokCLI.body 的拼法），自带说明都换成下面这一句，都不强制格式、不给工具、不联网、不带记忆和插件，都在空目录里只跑一轮。
+PLAIN_SYSTEM = "按用户消息里的要求回答。"
+
+
+class PlanCLI:
+    """会员命令行的共同部分。子类只管：怎么拼命令、怎么读输出、怎么查用量。"""
+    ENV = {}
+
+    @classmethod
+    def body(cls, model, effort, p, schema):
+        return {"model": model, "effort": effort, "system": PLAIN_SYSTEM, "prompt": GrokCLI.body(model, effort, p, schema)["prompt"], "flags": cls.FLAGS}
+
+    @staticmethod
+    def env(effort):
+        return {}
+
+    @staticmethod
+    def lines(out):
+        rows = []
+        for line in out.splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+        return [r for r in rows if isinstance(r, dict)]
+
+
+class CodexPlan(PlanCLI):
+    """codex exec。去不掉的：约 2460 token 的工具定义，和 ~/.codex/AGENTS.md（登录信息在同一个目录，不能换目录）。"""
+    OFF = ("shell_tool unified_exec unified_exec_tty apps plugins remote_plugin hooks browser_use browser_use_external in_app_browser computer_use image_generation multi_agent goals tool_suggest view_image "
+           "sleep_tool skill_mcp_dependency_install model_catalog_in_context model_catalog_lookup workspace_dependencies mentions_v2").split()
+    FLAGS = ["--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--web-search", "disabled", "--no-read-memories",
+             *(x for k in ("project_doc_max_bytes=0", "include_permissions_instructions=false", "include_environment_context=false", "include_apps_instructions=false",
+                           "include_collaboration_mode_instructions=false", "skills.include_instructions=false", "agents.enabled=false", 'forced_login_method="chatgpt"') for x in ("-c", k)),
+             *(x for f in OFF for x in ("--disable", f))]
+
+    @staticmethod
+    def command(body, system_file):
+        return ["exec", *body["flags"], "-m", body["model"], "-c", "model_reasoning_effort=" + json.dumps(body["effort"]), "-c", "model_instructions_file=" + json.dumps(system_file), "-"]
+
+    @classmethod
+    def read(cls, out):
+        rows = cls.lines(out)
+        items = [r["item"] for r in rows if r.get("type") == "item.completed"]
+        done = next((r["usage"] for r in rows if r.get("type") == "turn.completed"), None)
+        text = [i["text"] for i in items if i.get("type") == "agent_message"]
+        if not done or not text:
+            why = " ".join(json.dumps(r.get("error") or r.get("message") or "") for r in rows if r.get("type") in ("error", "turn.failed"))
+            return {"error": why or "没有回答"}
+        cached = done.get("cached_input_tokens", 0)
+        usage = {"input": done["input_tokens"] - cached - done.get("cache_write_input_tokens", 0), "cache_read": cached, "cache_write": done.get("cache_write_input_tokens", 0), "output": done["output_tokens"], "thinking": done.get("reasoning_output_tokens", 0)}
+        return {"text": text[-1], "usage": usage, "status": "ok", "extra_steps": sorted({i.get("type") for i in items} - {"agent_message", "reasoning"})}
+
+    @staticmethod
+    def plan(run, popen):
+        """用 codex 自带的本机协议问登录方式和用量，不碰登录凭据"""
+        p = popen("app-server", "--forced-login-method", "chatgpt")
+        try:
+            def call(i, method, params):
+                p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n")
+                p.stdin.flush()
+                for line in p.stdout:
+                    r = json.loads(line)
+                    if r.get("id") == i:
+                        return r["result"]
+            call(1, "initialize", {"clientInfo": {"name": "command-bench", "version": "2"}})
+            account, r = call(2, "account/read", {})["account"] or {}, call(3, "account/rateLimits/read", {})
+        finally:
+            p.kill()
+            p.wait()
+        now = r["rateLimits"]
+        windows = {w["windowDurationMins"]: w for w in (now.get("primary"), now.get("secondary")) if w}
+        week, short = windows.get(10080), next((w for m, w in windows.items() if m and m < 10080), None)
+        blocked = r.get("ordinaryUsageAllowed") is False or now.get("rateLimitReachedType") or now.get("spendControlReached")
+        return {"member": account.get("type") == "chatgpt", "week": week["usedPercent"], "week_id": str(week["resetsAt"] // 86400), "short": short and short["usedPercent"],
+                "credits": float((now.get("credits") or {}).get("balance") or 0), "extra": "会员包含的额度不能用了" if blocked else None}
+
+
+class ClaudePlan(PlanCLI):
+    """claude -p。去不掉的：约 630 token。"""
+    ENV = {"DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    FLAGS = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "1", "--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--tools", ""]
+
+    @staticmethod
+    def env(effort):
+        return {"MAX_THINKING_TOKENS": "0"} if effort == "off" else {}
+
+    @staticmethod
+    def command(body, system_file):
+        return [*body["flags"], "--model", body["model"], *([] if body["effort"] == "off" else ["--effort", body["effort"]]), "--system-prompt", body["system"]]
+
+    @classmethod
+    def read(cls, out):
+        rows = cls.lines(out)
+        start, end = next((r for r in rows if r.get("type") == "system" and r.get("subtype") == "init"), {}), next((r for r in rows if r.get("type") == "result"), {})
+        limits = [r["rate_limit_info"] for r in rows if r.get("type") == "rate_limit_event"]
+        if start.get("apiKeySource") not in (None, "none"):
+            raise Refused("这次没走会员登录，停下")
+        if any(i.get("isUsingOverage") for i in limits):
+            raise Refused("开始用额外付费了，停下")
+        if not end or end.get("is_error"):
+            return {"error": str(end.get("result") or end.get("subtype") or "没有回答")}
+        u = end["usage"]
+        usage = {"input": u["input_tokens"], "cache_read": u.get("cache_read_input_tokens") or 0, "cache_write": u.get("cache_creation_input_tokens") or 0, "output": u["output_tokens"], "thinking": (u.get("output_tokens_details") or {}).get("thinking_tokens", 0)}
+        return {"text": end.get("result") or "", "usage": usage, "status": "ok" if end.get("stop_reason") == "end_turn" else str(end.get("stop_reason")), "served": sorted(end.get("modelUsage") or {}), "extra_steps": start.get("tools") or []}
+
+    @staticmethod
+    def plan(run, popen):
+        login = json.loads(run("auth", "status", "--json").stdout)
+        text = json.loads(run("-p", "/usage", "--output-format", "json", "--safe-mode", "--no-session-persistence").stdout)["result"]
+        week = re.search(r"Current week \(all models\): ([\d.]+)% used.*?resets (\w+ \d+)", text)
+        short = re.search(r"Current session: ([\d.]+)% used", text)
+        return {"member": login.get("authMethod") == "claude.ai" and bool(login.get("subscriptionType")) and "using your subscription" in text, "week": float(week.group(1)), "week_id": week.group(2),
+                "short": float(short.group(1)) if short else None, "credits": None, "extra": None}
+
+
+class GrokPlan(PlanCLI):
+    """grok。去不掉的：约 7000 token，自定义 agent 能去掉更多，但它的后台服务不支持。"""
+    ENV, FLAGS = {**GrokCLI.ENV, "GROK_MANAGED_MCPS_ENABLED": "false"}, GrokCLI.FLAGS
+
+    @staticmethod
+    def command(body, system_file):
+        return ["--prompt-file", "/dev/stdin", "-m", body["model"], "--reasoning-effort", body["effort"], "--system-prompt-file", system_file, *body["flags"]]
+
+    @classmethod
+    def read(cls, out):
+        try:
+            r = json.loads(out)
+        except ValueError:
+            return {"error": "没有回答"}
+        if r.get("is_error") or r.get("type") != "result":
+            return {"error": str(r.get("message") or r.get("result") or "没有回答")}
+        text, usage, status = GrokCLI.read(r)
+        return {"text": text, "usage": {**usage, "thinking": (r.get("usage") or {}).get("reasoning_tokens", 0)}, "status": status, "served": sorted(r.get("modelUsage") or {}), "extra_steps": []}
+
+    @staticmethod
+    def plan(run, popen):
+        u = json.loads(run("usage", "--json").stdout)
+        paid = (u.get("payAsYouGo") or {}).get("usedCents", 0)
+        return {"member": "usedPercent" in u, "week": u["usedPercent"], "week_id": str(u.get("resetsAt") or u.get("periodEnd") or "")[:10], "short": None, "credits": None, "extra": "出现了按量付费" if paid else None}
+
+
+TYPES = {"openai-responses": OpenAIResponses, "anthropic-messages": AnthropicMessages, "openai-chat": OpenAIChat, "grok-cli": GrokCLI, "codex-plan": CodexPlan, "claude-plan": ClaudePlan, "grok-plan": GrokPlan}
 
 
 def fits(value, schema):
@@ -297,5 +440,99 @@ class CLIClient:
         return {"text": None, "retries": retries}
 
 
+class PlanClient:
+    """2.0 的会员通道。只用会员包含的额度：每 10 句查一次登录方式和用量，超过限额或出现额外付费就停。"""
+    SAVED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/plan-usage.json")
+    busy = threading.Lock()
+
+    def __init__(self, provider):
+        self.kind, self.provider, self.limits = TYPES[provider["type"]], provider, provider["limits"]
+        self.path, self.lock, self.count, self.over = os.path.expanduser(provider["command"]), threading.Lock(), 0, None
+        if not os.path.exists(self.path):
+            raise KeyMissing("没装 " + provider["command"])
+        # 环境变量只留这几个，OPENAI_API_KEY、ANTHROPIC_API_KEY、XAI_API_KEY 之类的都带不进去。USER 是 Claude 找登录信息要用的
+        self.env = {k: os.environ[k] for k in ("HOME", "USER", "LOGNAME") if k in os.environ}
+        self.env.update(PATH="/usr/bin:/bin:/usr/sbin:/sbin", LANG="en_US.UTF-8", TERM="dumb", **self.kind.ENV)
+        self.cwd = os.path.join(tempfile.gettempdir(), "command-bench-empty")
+        os.makedirs(self.cwd, exist_ok=True)
+        if os.listdir(self.cwd):
+            raise Refused("用来跑的目录不是空的：" + self.cwd)
+        self.system = os.path.join(tempfile.gettempdir(), "command-bench-system.txt")
+        with open(self.system, "w", encoding="utf-8") as f:
+            f.write(PLAIN_SYSTEM)
+        self.check()
+
+    def _run(self, *args, text="", env={}):
+        return subprocess.run([self.path, *args], input=text, capture_output=True, text=True, env={**self.env, **env}, cwd=self.cwd, timeout=240)
+
+    def _popen(self, *args):
+        return subprocess.Popen([self.path, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=self.env, cwd=self.cwd)
+
+    def _start(self, now):
+        """这一周第一次用时的用量。别的 agent 用掉的也算在里面，所以只会早停，不会晚停"""
+        with PlanClient.busy:
+            saved = {}
+            if os.path.exists(self.SAVED):
+                with open(self.SAVED) as f:
+                    saved = json.load(f)
+            name = self.provider["type"]
+            if saved.get(name, {}).get("week_id") != now["week_id"]:
+                saved[name] = {"week_id": now["week_id"], "week": now["week"], "credits": now["credits"]}
+                os.makedirs(os.path.dirname(self.SAVED), exist_ok=True)
+                with open(self.SAVED, "w") as f:
+                    json.dump(saved, f)
+            return saved[name]
+
+    def check(self):
+        while True:
+            try:
+                now = self.kind.plan(self._run, self._popen)
+            except (ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
+                raise Refused("查不到会员用量，先不跑")
+            start = self._start(now)
+            if not now["member"]:
+                raise Refused("现在登录的不是会员，停下")
+            if now["extra"]:
+                raise Refused(now["extra"] + "，停下")
+            if now["credits"] is not None and now["credits"] < start["credits"]:
+                raise Refused("开始扣额外的点数了，停下")
+            if now["week"] - start["week"] >= self.limits["week_points"]:
+                raise Refused("本周额度从 %g%% 用到 %g%%，到了 %g 个百分点的上限，停下" % (start["week"], now["week"], self.limits["week_points"]))
+            if now["week"] >= self.limits["week_stop"]:
+                raise Refused("本周额度已经用了 %g%%，快到头了，停下" % now["week"])
+            self.used = now
+            if now["short"] is None or now["short"] < self.limits["short_percent"]:
+                return now
+            print("  5 小时额度用到 %g%%，等重置再继续" % now["short"], flush=True)
+            time.sleep(300)
+
+    def ask(self, model, effort, prompt, schema, tries=5):
+        with self.lock:
+            if self.over:
+                raise self.over
+            self.count += 1
+            if self.count % 10 == 0:
+                try:
+                    self.check()
+                except Refused as e:
+                    self.over = e
+                    raise
+        body, retries = self.kind.body(model, effort, prompt, schema), []
+        for n in range(tries):
+            start = time.monotonic()
+            try:
+                r = self.kind.read(self._run(*self.kind.command(body, self.system), text=body["prompt"], env=self.kind.env(effort)).stdout)
+            except subprocess.TimeoutExpired:
+                r = {"error": "timeout"}
+            if "error" not in r:
+                return {**r, "seconds": round(time.monotonic() - start, 3), "retries": retries}
+            if re.search(r"(?i)usage limit|hit your .*limit|out of .*(credits|usage)|not logged in|log ?in|unauthorized|not supported", r["error"]):
+                raise Refused(re.sub(r"\S+@\S+", "<邮箱>", r["error"])[:200])  # 额度到头、没登录、型号不能用，重试也没用
+            retries.append("timeout" if r["error"] == "timeout" else "cli")
+            time.sleep(min(60, 5 * 2 ** n))
+        return {"text": None, "retries": retries}
+
+
 def client(provider):
-    return (CLIClient if TYPES[provider["type"]] is GrokCLI else Client)(provider)
+    kind = TYPES[provider["type"]]
+    return (PlanClient if issubclass(kind, PlanCLI) else CLIClient if kind is GrokCLI else Client)(provider)

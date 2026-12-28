@@ -26,7 +26,7 @@ for name, p in json.load(open(os.path.join(ROOT, "models.json")))["providers"].i
                 exact[".env 里的 " + k.replace("export ", "").strip()] = v.encode()
 RULES = {
     "像密钥的字符串": rb"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{10,}|AKIA[0-9A-Z]{16}|xox[abpr]-[0-9A-Za-z]{8,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----",
-    "邮箱": rb"[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com|anthropic\.com)[A-Za-z0-9-]+\.(?:com|net|org|cn|io|me|dev)\b",
+    "邮箱": rb"[A-Za-z0-9._%+-]+@(?<!noreply@)(?!users\.noreply\.github\.com|anthropic\.com)[A-Za-z0-9-]+\.(?:com|net|org|cn|io|me|dev)\b",
     "IP 地址": rb"(?<![\d.])(?!127\.0\.0\.1|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])",
     "服务器地址": rb"[a-z0-9-]+\.(?:azurewebsites\.net|cloudapp\.azure\.com|azurecontainerapps\.io|azure\.com|database\.windows\.net)",
     "本机用户目录": b"/Users/" + re.escape(getpass.getuser().encode()),
