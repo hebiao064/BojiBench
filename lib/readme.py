@@ -72,12 +72,18 @@ def facts(result, config):
             f["summary"] = ("**默认推荐 %s。** 它和最高分的 %s 分不出高低，费用只有后者的 %.0f%%。" if zh else "**Default pick: %s.** It ties with the leader, %s, at %.0f%% of the cost.") % (full(pick), full(top), charts.price(pick) / charts.price(top) * 100)
         f["summary"] += ("现在 App 里的本机做法全对 %s。" if zh else " The app's current on-device path gets %s fully right.") % pct(local["all"])
         gap = tied[0]["all"]["k"] - tied[-1]["all"]["k"]
-        f["tie"] = ("- **%d 个型号分不出高低。** %s，在 %d 题里最多只差 %d 题，谁排前面不要当真。" % (len(tied), some(tied), n, gap) if zh else "- **%d settings are tied at the top.** %s differ by at most %d of %d questions. Don't read anything into their order." % (len(tied), some(tied), gap, n)
+        p = charts.versus(result, top, tied[-1])
+        near = "" if p >= .1 else "%s 离得最远，刚好没到能分出高低的线（p=%.2f）。" % (full(tied[-1]), p) if zh else " %s is the furthest behind and only just inside the tie (p=%.2f)." % (full(tied[-1]), p)
+        f["tie"] = ("- **前 %d 名分不出高低。** %s，在 %d 题里最多差 %d 题，谁排前面不要当真。" % (len(tied), some(tied), n, gap) + near if zh else "- **The top %d are tied.** %s differ by at most %d of %d questions. Don't read anything into their order." % (len(tied), some(tied), gap, n) + near
                     ) if len(tied) > 1 else ("- **%s 排第一，而且逐题比确实比别的好。**" % full(top) if zh else "- **%s leads, and the question-by-question comparison backs it up.**" % full(top))
         bad = sum(r["bad_format"]["k"] for r in clouds)
         f["tie"] += "\n" + (("- **三家都走会员的命令行工具，没有直接调接口。** 不强制格式，前面还带着各家去不掉的自带说明。%s。1.0.1 版是直接调接口测的，题也少，[两版分数不能比](results/history/1.0.1.md)。" if zh else
                              "- **All three companies ran through their subscription command-line tools, not the API.** The output format was not enforced, and each tool puts its own instructions first. %s. Version 1.0.1 used the API and fewer questions, so [the two sets of scores can't be compared](results/history/1.0.1.md).") %
-                            (("格式不对的一共 %d 句，算答错" % bad if bad else "这次格式全部合格") if zh else ("%d replies had a bad format and count as wrong" % bad if bad else "Every reply was in the right format")))
+                            (("格式不对的一共 %d 句，算答错" % bad if bad else "这次格式全部合格") if zh else ("%d %s a bad format and count%s as wrong" % ((bad,) + (("reply had", "s") if bad == 1 else ("replies had", ""))) if bad else "Every reply was in the right format")))
+        idle = [r for r in clouds if r["provider"] == "openai"]
+        most, luna = max(r["tokens"]["thinking"] for r in idle), [r for r in idle if r["model"] == "gpt-6-luna"]
+        f["tie"] += "\n" + (("- **GPT 走会员时几乎不思考。** 平均每句最多 %.0f 个思考 token，同一个型号的几档实际上差不多。GPT-6 Luna 看起来受影响最大：三档都只对七成左右，不能用来判断它直接调接口时的水平。" if zh else
+                             "- **GPT barely thinks through the subscription.** It averages at most %.0f thinking tokens per command, so the effort levels of one model are close to the same setup. GPT-6 Luna looks hit hardest: about 70%% at every level, which says little about how it does over the API.") % most if luna and max(r["all"]["rate"] for r in luna) < .75 else "")
         f["cost-note"] = (("达标的型号里最便宜的是 %s：每千句%s，全对 %s，悄悄改错 %s。" if zh else "The cheapest model that clears the bar is %s: %s per 1,000 commands, %s fully right, %s silent errors.") % (full(cheap), dollars(cheap), pct(cheap["all"]), pct(cheap["silent"])) if cheap else "没有型号达标。" if zh else "No model clears the bar.")
         f["cost-note"] += ("达标指全对至少 %d%%、悄悄改错不超过 %d%%，是跑分前定的。" if zh else " The bar was set before the runs: at least %d%% fully right and at most %d%% silent errors.") % (line["right"] * 100, line["silent"] * 100) + ("" if zh else " ") + charts.COST_NOTE[0 if zh else 1]
 
@@ -92,7 +98,7 @@ def facts(result, config):
             heads[:1] + [("%s（%d）" if zh else "%s (%d)") % x for x in zip(heads[1:], size)], lambda r: [pct(r["level"][k]) for k, _ in charts.LEVELS] + [pct(r["ambiguous"]["ask"], 0), pct(r["ambiguous"]["needless"], 0), pct(r["no_swap"])])
         v = result["version"]
         f["prints"] = ("版本 %s，指纹：题目 `%s`、标准答案 `%s`、判分 `%s`。" if zh else "Version %s. Fingerprints: questions `%s`, answers `%s`, judging `%s`.") % (v["version"], v["questions"], v["answers"], v["judge"])
-        out[lang] = f
+        out[lang] = {k: re.sub("） (?=[^|])", "）", v) for k, v in f.items()}  # 中文括号后面不留空格
     return out
 
 
