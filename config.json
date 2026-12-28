@@ -1,8 +1,9 @@
 {
   "app": {
     "path": "~/Developer/GymGang",
-    "commit": "01969a9d7ef29913886f7f645c53b4c9c1d74c3d",
-    "overlay": "app-overlay",
+    "commit": "64ad34da3777f07e10998f57f278b8b7ff74db8e",
+    "overlay": "",
+    "local_same_as": "01969a9+1586a7907c51",
     "files": [
       "GymGang/Core/Models.swift", "GymGang/Core/Enums.swift", "GymGang/Core/ExerciseCatalog.swift", "GymGang/Core/Preferences.swift",
       "GymGang/Core/Seed.swift", "GymGang/Core/Stats.swift", "GymGang/Core/AppEvents.swift", "GymGang/Core/KeychainItem.swift",

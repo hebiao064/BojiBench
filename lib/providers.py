@@ -74,6 +74,9 @@ class AnthropicMessages:
             out["thinking"] = {"type": "disabled"}
         return out
 
+    # 半价的批量接口：不急着要结果时用。测不了用时，回答和实时接口来自同一个模型。
+    batch_path, batch_discount = "/v1/messages/batches", 0.5
+
     @staticmethod
     def read(r):
         u = r.get("usage") or {}
@@ -128,6 +131,42 @@ class Client:
             self.local.c = make(self.url.netloc, timeout=90, **extra)
             self.local.c.connect()
         return self.local.c
+
+    def _call(self, method, path, body=None):
+        """批量接口用的普通请求"""
+        for n in range(6):
+            try:
+                c = self._connection(fresh=True)
+                c.request(method, path, json.dumps(body, ensure_ascii=False).encode() if body else None, {"Content-Type": "application/json", **self.kind.headers(self._key)})
+                r = c.getresponse()
+                data = r.read()
+            except (OSError, http.client.HTTPException):
+                time.sleep(2 ** n)
+                continue
+            if r.status == 200:
+                return data.decode()
+            if r.status != 429 and r.status < 500:
+                raise Refused("HTTP %d" % r.status)
+            time.sleep(2 ** (n + 1))
+        raise Refused("批量接口一直没连上")
+
+    def start_batch(self, model, effort, jobs, schema):
+        """jobs: {编号: 题面}。返回批次号，可以隔一会儿再来取。"""
+        rows = [{"custom_id": i, "params": self.kind.body(model, effort, p, schema)} for i, p in jobs.items()]
+        return json.loads(self._call("POST", self.kind.batch_path, {"requests": rows}))["id"]
+
+    def batch_results(self, batch):
+        """做完了返回 {编号: 回答}，没做完返回 None"""
+        path = self.kind.batch_path + "/" + batch
+        if json.loads(self._call("GET", path))["processing_status"] != "ended":
+            return None
+        out = {}
+        for line in self._call("GET", path + "/results").splitlines():
+            r = json.loads(line)
+            if r["result"]["type"] == "succeeded":  # 出错和过期的不收钱，下次再补
+                text, usage, status = self.kind.read(r["result"]["message"])
+                out[r["custom_id"]] = {"text": text, "usage": usage, "status": status}
+        return out
 
     def ask(self, model, effort, prompt, schema, tries=5):
         """返回回答；一直没连上时 text 是 None。retries 里是中途失败的原因，不算答错。"""

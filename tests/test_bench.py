@@ -149,6 +149,23 @@ class Requests(unittest.TestCase):
             unit = {"push_mon": "50 kg", "legs_fri": "50 lb", "free_sun": "50 斤"}[q["scene"]]
             self.assertIn(unit, got[q["id"]]["note"])
 
+    def test_budget_stops(self):
+        """到上限就不再发；别的进程写进文件的花费也算"""
+        import bench
+        old, saved = bench.spent, {"openai": 0.4}
+        bench.spent = lambda: saved
+        try:
+            b = bench.Budget(0.5)
+            self.assertTrue(b.hold(0.06))
+            self.assertFalse(b.hold(0.06))  # 留着的钱也算
+            b.settle(0.06, 0.02)
+            self.assertTrue(b.hold(0.06))
+            b.settle(0.06, 0.0)
+            saved["anthropic"], b.read_at = 0.2, 0  # 另一个进程花了钱
+            self.assertFalse(b.hold(0.001))
+        finally:
+            bench.spent = old
+
     def test_reading_answers(self):
         text, usage, status = providers.AnthropicMessages.read({"stop_reason": "refusal", "content": [], "usage": {"input_tokens": 5, "output_tokens": 1}})
         self.assertEqual(status, "refusal")

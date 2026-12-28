@@ -1,5 +1,5 @@
 #!/bin/bash
-# 取出 config.json 里写的那个 GymGang 提交，和 app-overlay 里还没合并的文件一起，编译成 Mac 命令行程序 build/engine。
+# 取出 config.json 里写的那个 GymGang 提交（overlay 里如果写了文件夹，再盖上还没合并的文件），编译成 Mac 命令行程序 build/engine。
 # 只读 GymGang 仓库，不改它，也不用模拟器。
 set -euo pipefail
 cd "$(dirname "$0")/.."
