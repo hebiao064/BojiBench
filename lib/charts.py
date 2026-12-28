@@ -11,12 +11,12 @@ E = html.escape
 WIDE, NARROW = 860, 400
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
-# 颜色按厂商固定，加了型号也不变。底色是透明的，按 GitHub 的白色和深色背景选的
+# 颜色按厂商固定，加了型号也不变。白底上大片亮色晃眼，所以浅色版颜色柔和、条细一点（thick）。底色是透明的，按 GitHub 的白色和深色背景选的
 THEMES = {
-    "light": {"ink": "#1f2328", "dim": "#59636e", "line": "#d8dee4", "soft": "#f3f5f7", "bg": "#ffffff", "openai": "#257de0", "anthropic": "#f47230", "local": "#00a586", "xai": "#59636e",
-              "wrong": "#dc3c3d", "ask": "#e0a100", "miss": "#a8b1ba", "good": "#0a8a1c", "seq": ["#257de0", "#6aabf1", "#9dc8f7", "#cce3fd"]},
+    "light": {"ink": "#2b3138", "dim": "#5f6974", "line": "#e6eaee", "soft": "#f5f7f9", "bg": "#ffffff", "openai": "#6795cf", "anthropic": "#d38b61", "local": "#187b5a", "xai": "#7a8590",
+              "wrong": "#c8605b", "ask": "#d6a645", "miss": "#bcc3ca", "good": "#2f8a57", "seq": ["#6795cf", "#93b5de", "#bdd2ec", "#dfe9f5"], "thick": .78},
     "dark": {"ink": "#f0f6fc", "dim": "#9198a1", "line": "#30363d", "soft": "#161b22", "bg": "#0d1117", "openai": "#338ced", "anthropic": "#e76624", "local": "#00a888", "xai": "#9198a1",
-             "wrong": "#eb6263", "ask": "#d28e05", "miss": "#59636e", "good": "#2fbf45", "seq": ["#338ced", "#2370cd", "#1757ac", "#0e3d7e"]},
+             "wrong": "#eb6263", "ask": "#d28e05", "miss": "#59636e", "good": "#2fbf45", "seq": ["#338ced", "#2370cd", "#1757ac", "#0e3d7e"], "thick": 1},
 }
 VENDOR = {"openai": ("OpenAI", "OpenAI"), "anthropic": ("Claude", "Claude"), "xai": ("Grok（会员命令行，条件不同）", "Grok (subscription CLI, different setup)"), "local": ("Apple 本机", "On-device (Apple)")}
 EFFORT = {"none": ("不思考", "no thinking"), "off": ("不思考", "no thinking"), "low": ("思考低", "low effort"), "medium": ("思考中", "medium effort"), "high": ("思考高", "high effort"), "xhigh": ("思考很高", "xhigh effort"), "max": ("思考最高", "max effort")}
@@ -169,14 +169,15 @@ def leaderboard(c, result, config):
         for x, label in ((c.w - 226, ("全对", "Right")), (c.w - 100, ("悄悄改错", "Silent errors")), (c.w, ("一次训练费用", "Per workout"))):
             c.text(x, y - 12, c.say(label), 12, "dim", "start" if x == c.w - 226 else "end")
     top = y
-    step, h = (31, 16) if wide else (47, 13)
+    step, h = (31, 16 * c.t["thick"]) if wide else (47, 13 * c.t["thick"])
     grid = len(c.out)
     for r in rows:
         (name, effort), g, a = names(r, config, c.lang), vendor(r), r["all"]
-        by = y + (step - h) / 2 if wide else y + 21
+        by = y + (step - h) / 2 if wide else y + 27.5 - h / 2
+        base = by + h / 2 + 4.5  # 和条居中对齐的文字
         if wide:
-            c.text(0, by + 12.5, name, 14, "ink", weight=600)
-            c.text(x0 - 12, by + 12.5, effort, 12.5, "dim", "end")
+            c.text(0, base, name, 14, "ink", weight=600)
+            c.text(x0 - 12, base, effort, 12.5, "dim", "end")
         else:
             c.named(0, y + 14, name, effort)
         if g == "xai":
@@ -184,19 +185,19 @@ def leaderboard(c, result, config):
         else:
             c.bar(x0, by, X(a["rate"]) - x0, h, g)
         # 误差线：下面垫一层底色，压在条上也看得清
-        for col, w in ((c.t["bg"], 4), (c.t["ink"], 1.4)):
+        for col, w in ((c.t["bg"], 4 * c.t["thick"] ** 2), (c.t["ink"], 1.4 * c.t["thick"])):
             m = by + h / 2
             c.line(X(a["lo"]), m, X(a["hi"]), m, col, w)
             for v in (a["lo"], a["hi"]):
                 c.line(X(v), m - 4, X(v), m + 4, col, w)
         pct = "%.1f%%" % (a["rate"] * 100)
         if wide:
-            c.text(c.w - 226, by + 12.5, pct, 14, "ink", weight=650)
-            c.text(c.w - 100, by + 12.5, "%.1f%%" % (r["silent"]["rate"] * 100), 13, "dim", "end")
+            c.text(c.w - 226, base, pct, 14, "ink", weight=650)
+            c.text(c.w - 100, base, "%.1f%%" % (r["silent"]["rate"] * 100), 13, "dim", "end")
             k = cents(r, config)
-            c.text(c.w, by + 12.5, c.say(("免费", "Free")) if r.get("local") else c.say(("会员额度", "Subscription")) if k is None else c.say(("%.1f 美分" % k, "%.1f¢" % k)), 13, "dim", "end")
+            c.text(c.w, base, c.say(("免费", "Free")) if r.get("local") else c.say(("会员额度", "Subscription")) if k is None else c.say(("%.1f 美分" % k, "%.1f¢" % k)), 13, "dim", "end")
         else:
-            c.text(c.w, by + 11, pct, 14, "ink", "end", 650)
+            c.text(c.w, base, pct, 14, "ink", "end", 650)
         y += step
     lines = []
     for v in (0, .25, .5, .75, 1):
@@ -303,13 +304,14 @@ def errors(c, result, config):
     end = math.ceil(most / 5) * 5
     X = lambda v: x0 + v / end * (x1 - x0)
     top, grid = y, len(c.out)
-    step, h = (31, 16) if wide else (47, 13)
+    step, h = (31, 16 * c.t["thick"]) if wide else (47, 13 * c.t["thick"])
     for r in rows:
         name, effort = names(r, config, c.lang)
-        by = y + (step - h) / 2 if wide else y + 21
+        by = y + (step - h) / 2 if wide else y + 27.5 - h / 2
+        base = by + h / 2 + 4.5  # 和条居中对齐的文字
         if wide:
-            c.text(0, by + 12.5, name, 14, "ink", weight=600)
-            c.text(x0 - 12, by + 12.5, effort, 12.5, "dim", "end")
+            c.text(0, base, name, 14, "ink", weight=600)
+            c.text(x0 - 12, base, effort, 12.5, "dim", "end")
         else:
             c.named(0, y + 14, name, effort + (c.say(("，条件不同", ", different setup")) if vendor(r) == "xai" else ""))
         n, x = r["all"]["n"], x0
@@ -321,7 +323,7 @@ def errors(c, result, config):
             x += w
         if vendor(r) == "xai":
             c.rect(x0 - .5, by - 2.5, x - x0 + 3, h + 5, "none", 3, ' stroke="%s" stroke-width="1.4" stroke-dasharray="5 3"' % c.t["xai"])
-        c.text(x + 9, by + (12.5 if wide else 11), "%.1f" % ((1 - r["all"]["rate"]) * 100), 13.5, "ink", weight=650)
+        c.text(x + 9, base, "%.1f" % ((1 - r["all"]["rate"]) * 100), 13.5, "ink", weight=650)
         y += step
     lines = []
     for v in range(0, end + 1, 5):
@@ -349,7 +351,7 @@ def best_rows(rows):
 
 def categories(c, result, config):
     rows = best_rows(usable(result["rows"]))
-    wide = c.w > 500
+    wide, thick = c.w > 500, c.t["thick"]
     cats = [("today", ("改正在练的训练", "Edit today's workout")), ("plan", ("改长期计划", "Edit the long-term plan")), ("ask", ("没说清，该反问", "Unclear: should ask")), ("ignore", ("闲聊，不该理会", "Chatter: should ignore"))]
     both = rows[0]["ask"]["n"] - sum(q["category"] == "ask" and score.in_total(q) for q in result["questions"])
     y = head(c, c.say(("每一类做对的百分比", "Percent right in each kind")),
@@ -370,11 +372,13 @@ def categories(c, result, config):
             for i, (k, _) in enumerate(cats):
                 x, v = x0 + i * (w + gap), r[k]["rate"]
                 room = w - 42
-                c.rect(x, y + 6, room, 12, "soft", 3)
+                h = 12 * thick
+                top = y + 12 - h / 2
+                c.rect(x, top, room, h, "soft", 3)
                 if vendor(r) == "xai" and v:
-                    c.rect(x + .7, y + 6.7, room * v - 1.4, 10.6, c.t["soft"], 3, ' stroke="%s" stroke-width="1.4" stroke-dasharray="4 3"' % c.t["xai"])
+                    c.rect(x + .7, top + .7, room * v - 1.4, h - 1.4, c.t["soft"], 3, ' stroke="%s" stroke-width="1.4" stroke-dasharray="4 3"' % c.t["xai"])
                 else:
-                    c.bar(x, y + 6, room * v, 12, vendor(r), 3)
+                    c.bar(x, top, room * v, h, vendor(r), 3)
                 c.text(x + w, y + 17, "%.0f" % (v * 100), 13.5, "ink", "end", 600)
             y += 32
     else:
@@ -387,11 +391,13 @@ def categories(c, result, config):
                 name, _ = names(r, config, c.lang)
                 c.text(0, y + 12, name, 13, "ink")
                 x, v, room = 166, r[k]["rate"], c.w - 166 - 38
-                c.rect(x, y + 2, room, 11, "soft", 3)
+                h = 11 * thick
+                top = y + 7.5 - h / 2
+                c.rect(x, top, room, h, "soft", 3)
                 if vendor(r) == "xai" and v:
-                    c.rect(x + .7, y + 2.7, room * v - 1.4, 9.6, c.t["soft"], 3, ' stroke="%s" stroke-width="1.4" stroke-dasharray="4 3"' % c.t["xai"])
+                    c.rect(x + .7, top + .7, room * v - 1.4, h - 1.4, c.t["soft"], 3, ' stroke="%s" stroke-width="1.4" stroke-dasharray="4 3"' % c.t["xai"])
                 else:
-                    c.bar(x, y + 2, room * v, 11, vendor(r), 3)
+                    c.bar(x, top, room * v, h, vendor(r), 3)
                 c.text(c.w, y + 12, "%.0f" % (v * 100), 13, "ink", "end", 600)
                 y += 22
             y += 18
@@ -415,8 +421,8 @@ def questions(c, result, config):
         w = count[k] / len(qs) * c.w
         gap = 2 if i < 3 else 0
         c.rect(x, y, w - gap, 26, c.t["seq"][i])
-        light = i < (1 if c.t["bg"] == "#ffffff" else 4)
-        c.text(x + 9, y + 18, str(count[k]), 13.5, "#ffffff" if light else "#1f2328", weight=650)
+        light = c.t["bg"] != "#ffffff"
+        c.text(x + 9, y + 18, str(count[k]), 13.5, "#ffffff" if light else c.t["ink"], weight=650)
         x += w
     y += 46
     x = 0

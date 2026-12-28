@@ -286,8 +286,8 @@ def page(result, config):
 PAGE = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>
 <style>
-:root{color-scheme:light;--bg:#fff;--ink:#191919;--dim:#666;--line:#e6e6e6;--soft:#f6f6f5;--s1:#257de0;--s2:#f47230;--s3:#00b894;--none:#b5b5b5;--bad:#b3261e;
---h0:#fff;--h1:#eef5fe;--h2:#cce3fd;--h3:#9dc8f7;--h4:#6aabf1;--h5:#2370cd;--h5ink:#fff}
+:root{color-scheme:light;--bg:#fff;--ink:#2b2f33;--dim:#666;--line:#e6e6e6;--soft:#f6f6f5;--s1:#6795cf;--s2:#d38b61;--s3:#187b5a;--none:#b5b5b5;--bad:#b3261e;
+--h0:#fff;--h1:#f3f7fc;--h2:#e3ecf7;--h3:#cddcf0;--h4:#b0c8e6;--h5:#8fb1db;--h5ink:#1f2a36}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--ink:#efefef;--dim:#a3a3a3;--line:#343434;--soft:#232323;--s1:#338ced;--s2:#e76624;--s3:#00a888;--none:#6b6b6b;--bad:#ff8a80;
 --h0:#191919;--h1:#1c2632;--h2:#17324f;--h3:#0f4a96;--h4:#1b64be;--h5:#6aabf1;--h5ink:#111}}
 *{box-sizing:border-box}
