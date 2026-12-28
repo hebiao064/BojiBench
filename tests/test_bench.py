@@ -219,16 +219,15 @@ class Homepage(unittest.TestCase):
 
     def test_charts_match_summary(self):
         for lang in ("zh", "en"):
-            for theme in ("light", "dark"):
-                for size in ("", "-narrow"):
-                    end = "-%s-%s%s.svg" % (lang, theme, size)
-                    said = re.findall(r">(\d+\.\d)%<", self.read("assets/leaderboard" + end))
-                    self.assertEqual([x for x in said if x][::1 if size else 2], ["%.1f" % (r["all"]["rate"] * 100) for r in self.shown], end)
-                    missed = re.findall(r'font-weight="650">(\d+\.\d)<', self.read("assets/errors" + end))
-                    self.assertEqual(missed, ["%.1f" % ((1 - r["all"]["rate"]) * 100) for r in self.rows if r.get("model")], end)
-                    cost = self.read("assets/cost" + end)
-                    self.assertEqual(cost.count("<circle"), sum(bool(r.get("dollars_per_1000")) for r in self.rows))
-                    self.assertIn("70%", re.sub("<[^>]*>", "", cost))  # 纵轴不从 0 开始，图上要写明
+            for size in ("light", "dark", "narrow"):
+                end, times = "-%s-%s.svg" % (lang, size), 2 if size == "narrow" else 1  # 窄图一个文件里有深浅两份
+                said = re.findall(r">(\d+\.\d)%<", self.read("assets/leaderboard" + end))
+                self.assertEqual(said if size == "narrow" else said[::2], ["%.1f" % (r["all"]["rate"] * 100) for r in self.shown] * times, end)
+                missed = re.findall(r'font-weight="650">(\d+\.\d)<', self.read("assets/errors" + end))
+                self.assertEqual(missed, ["%.1f" % ((1 - r["all"]["rate"]) * 100) for r in self.rows if r.get("model")] * times, end)
+                cost = self.read("assets/cost" + end)
+                self.assertEqual(cost.count("<circle"), sum(bool(r.get("dollars_per_1000")) for r in self.rows) * times)
+                self.assertRegex(re.sub("<[^>]*>", "", cost), "70% 开始|starts at 70%")  # 纵轴不从 0 开始，图上要写明
 
     def test_readme_matches_summary(self):
         for name, lang in readme.FILES.items():

@@ -291,7 +291,7 @@ PAGE = """<!doctype html>
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--ink:#efefef;--dim:#a3a3a3;--line:#343434;--soft:#232323;--s1:#338ced;--s2:#e76624;--s3:#00a888;--none:#6b6b6b;--bad:#ff8a80;
 --h0:#191919;--h1:#1c2632;--h2:#17324f;--h3:#0f4a96;--h4:#1b64be;--h5:#6aabf1;--h5ink:#111}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;-webkit-text-size-adjust:100%%;overflow-wrap:anywhere}
+body{max-width:1080px;margin:0 auto;padding:28px 20px 64px;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;-webkit-text-size-adjust:100%%;overflow-wrap:anywhere}
 h1{font-size:clamp(24px,5vw,34px);line-height:1.3;margin:4px 0 12px;text-wrap:balance}
 h2{font-size:21px;line-height:1.35;margin:44px 0 6px}
 h3{font-size:16.5px;margin:28px 0 4px}

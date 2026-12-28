@@ -1,6 +1,7 @@
 """首页（README）用的图：从计分结果生成 assets/ 里的 SVG。
 
-每张图有中文和英文、浅色和深色、宽和窄（手机）几个版本，README 用 <picture> 自动选。
+每张图有中文和英文两种，各三个文件：宽的浅色、宽的深色、窄的（手机用，一个文件里自己分深浅）。README 用 <picture> 自动选。
+窄图不拆成两个文件，是因为读者在 GitHub 里固定了深色主题时，GitHub 会把带深浅条件的 <source> 全部打开，桌面上就会错用窄图。
 图里的成绩全部来自计分结果，不手填。"""
 import html, math, os
 from . import score
@@ -90,8 +91,12 @@ class Canvas:
         else:
             self.out.append('<circle cx="%.1f" cy="%.1f" r="%g" fill="%s" stroke="%s" stroke-width="2"/>' % (x, y, r + 1, c, self.t["bg"]))
 
-    def svg(self):
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="%s" role="img"><title>%s</title>\n%s\n</svg>\n' % (self.w, self.h, self.w, self.h, FONT, E(self.title), "\n".join(self.out))
+    def svg(self, dark=None):
+        """dark 是同一张图的深色版：放进同一个文件，按系统深浅显示其中一个"""
+        body = "\n".join(self.out)
+        if dark:
+            body = '<style>.d{display:none}@media(prefers-color-scheme:dark){.l{display:none}.d{display:inline}}</style>\n<g class="l">\n%s\n</g>\n<g class="d">\n%s\n</g>' % (body, "\n".join(dark.out))
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="%s" role="img"><title>%s</title>\n%s\n</svg>\n' % (self.w, self.h, self.w, self.h, FONT, E(self.title), body)
 
 
 def vendor(r):
@@ -477,15 +482,19 @@ def write(result, config):
     from . import example
     folder, n = os.path.join(ROOT, "assets"), 0
     os.makedirs(folder, exist_ok=True)
+
+    def make(name, draw, lang, theme, w):
+        c = Canvas(w, 100, theme, lang, TITLES[name][0 if lang == "zh" else 1])
+        draw(c, result, config)
+        return c
+
     for name, draw in {**CHARTS, "example": example.draw}.items():
         for lang in ("zh", "en"):
-            for theme in THEMES:
-                for size, w in (("", WIDE), ("-narrow", NARROW)):
-                    if name == "badges" and size:
-                        continue
-                    c = Canvas(w, 100, theme, lang, TITLES[name][0 if lang == "zh" else 1])
-                    draw(c, result, config)
-                    with open(os.path.join(folder, "%s-%s-%s%s.svg" % (name, lang, theme, size)), "w", encoding="utf-8") as f:
-                        f.write(c.svg())
-                    n += 1
+            files = {theme: make(name, draw, lang, theme, WIDE).svg() for theme in THEMES}
+            if name != "badges":
+                files["narrow"] = make(name, draw, lang, "light", NARROW).svg(make(name, draw, lang, "dark", NARROW))
+            for end, text in files.items():
+                with open(os.path.join(folder, "%s-%s-%s.svg" % (name, lang, end)), "w", encoding="utf-8") as f:
+                    f.write(text)
+                n += 1
     print("首页的图：assets/ 里 %d 个 SVG" % n)

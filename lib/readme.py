@@ -10,12 +10,12 @@ BLOCK = re.compile(r"(<!-- auto:([\w-]+) -->)(.*?)(<!-- /auto -->)", re.S)
 
 
 def picture(name, lang, alt):
-    """深色、浅色、手机各一版，浏览器自己选"""
-    src = lambda theme, size="": "assets/%s-%s-%s%s.svg" % (name, lang, theme, size)
+    """宽的浅色、宽的深色、手机各一个文件，浏览器自己选。窄图放第一个，而且不带深浅条件，原因见 charts.py"""
+    src = lambda end: "assets/%s-%s-%s.svg" % (name, lang, end)
+    dark, img = '<source media="(prefers-color-scheme: dark)" srcset="%s">' % src("dark"), '<img src="%s" alt="%s">' % (src("light"), charts.E(alt))
     if name == "badges":
-        return '<picture><source media="(prefers-color-scheme: dark)" srcset="%s"><img src="%s" alt="%s"></picture>' % (src("dark"), src("light"), charts.E(alt))
-    return "\n".join(["<picture>", '  <source media="(prefers-color-scheme: dark) and (max-width: 960px)" srcset="%s">' % src("dark", "-narrow"), '  <source media="(max-width: 960px)" srcset="%s">' % src("light", "-narrow"),
-                      '  <source media="(prefers-color-scheme: dark)" srcset="%s">' % src("dark"), '  <img src="%s" alt="%s">' % (src("light"), charts.E(alt)), "</picture>"])
+        return "<picture>%s%s</picture>" % (dark, img)
+    return "\n".join(["<picture>", '  <source media="(max-width: 960px)" srcset="%s">' % src("narrow"), "  " + dark, "  " + img, "</picture>"])
 
 
 def facts(result, config):
@@ -48,8 +48,8 @@ def facts(result, config):
         f["summary"] = ("**默认推荐 %s。** 它和最高分的 %s 分不出高低，费用只有后者的 %.0f%%。现在 App 里的本机做法全对 %s。" % (full(pick), name(top), pick["dollars_per_1000"] / top["dollars_per_1000"] * 100, pct(local["all"]))
                         if zh else "**Default pick: %s.** It ties with the leader, %s, at %.0f%% of the cost. The app's current on-device path gets %s fully right." % (full(pick), name(top), pick["dollars_per_1000"] / top["dollars_per_1000"] * 100, pct(local["all"])))
         gap = tied[0]["all"]["k"] - tied[-1]["all"]["k"]
-        f["tie"] = ("- **前 %d 名分不出高低。** %s 在 %d 题里最多只差 %d 题，谁排前面不要当真。" % (len(tied), most(tied, "、"), len(qs), gap)
-                    if zh else "- **The top %d are tied.** %s differ by at most %d of %d questions. Don't read anything into their order." % (len(tied), most(tied, ", "), gap, len(qs)))
+        f["tie"] = ("- **%s前 %d 名分不出高低。** %s 在 %d 题里最多只差 %d 题，谁排前面不要当真。" % ("不算 Grok，" if plan else "", len(tied), most(tied, "、"), len(qs), gap)
+                    if zh else "- **%s top %d are tied.** %s differ by at most %d of %d questions. Don't read anything into their order." % ("Leaving Grok aside, the" if plan else "The", len(tied), most(tied, ", "), gap, len(qs)))
         if plan:
             bad = sum(r["bad_format"]["k"] for r in plan)
             f["tie"] += ("\n- **Grok 的条件和别家不同。** 它走的是会员的命令行工具：不能强制格式，前面还有工具自带的说明。%s。费用算在会员里，没有单价；用时含工具启动，所以都不和别家比。" % ("格式不对的有 %d 句，算答错" % bad if bad else "这次格式全部合格")

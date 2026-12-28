@@ -1,4 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 128" width="400" height="128" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img"><title>GymGangCommandBench</title>
+<style>.d{display:none}@media(prefers-color-scheme:dark){.l{display:none}.d{display:inline}}</style>
+<g class="l">
+<rect x="0.0" y="34.0" width="3.6" height="8.0" fill="#257de0" rx="2"/>
+<rect x="6.4" y="29.2" width="3.6" height="17.6" fill="#257de0" rx="2"/>
+<rect x="12.8" y="23.6" width="3.6" height="28.8" fill="#257de0" rx="2"/>
+<rect x="19.2" y="30.8" width="3.6" height="14.4" fill="#f47230" rx="2"/>
+<rect x="25.6" y="26.0" width="3.6" height="24.0" fill="#f47230" rx="2"/>
+<rect x="32.0" y="33.2" width="3.6" height="9.6" fill="#f47230" rx="2"/>
+<text x="48.0" y="47.5" font-size="27" fill="#1f2328" font-weight="700" letter-spacing="-0.5">GymGang</text>
+<text x="177.6" y="47.5" font-size="27" fill="#59636e" letter-spacing="-0.5">CommandBench</text>
+<line x1="0.0" y1="72.0" x2="400.0" y2="72.0" stroke="#d8dee4" stroke-width="1"/>
+<text x="0.0" y="96.0" font-size="14" fill="#59636e">健身时随口说一句，模型能不能在 App 里做对。只考文字，不考</text>
+<text x="0.0" y="117.0" font-size="14" fill="#59636e">录音。</text>
+</g>
+<g class="d">
 <rect x="0.0" y="34.0" width="3.6" height="8.0" fill="#338ced" rx="2"/>
 <rect x="6.4" y="29.2" width="3.6" height="17.6" fill="#338ced" rx="2"/>
 <rect x="12.8" y="23.6" width="3.6" height="28.8" fill="#338ced" rx="2"/>
@@ -10,4 +25,5 @@
 <line x1="0.0" y1="72.0" x2="400.0" y2="72.0" stroke="#30363d" stroke-width="1"/>
 <text x="0.0" y="96.0" font-size="14" fill="#9198a1">健身时随口说一句，模型能不能在 App 里做对。只考文字，不考</text>
 <text x="0.0" y="117.0" font-size="14" fill="#9198a1">录音。</text>
+</g>
 </svg>
