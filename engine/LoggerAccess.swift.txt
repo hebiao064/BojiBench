@@ -1,0 +1,12 @@
+
+// 下面这一段由 engine/build.sh 接在 App 原文件后面，只为了让命令行能走到 private 的步骤，不改任何逻辑。
+extension VoiceLogger {
+    /// 不经过规则，直接由本机模型判断想做什么，再由 App 核对、执行
+    func benchAssistantOnly(_ text: String) async {
+        guard let workout else { return }
+        let interpreter = makeInterpreter(workout)
+        guard let intent = await assistant?.intent(of: text), let action = interpreter.check(intent, text) else { return fail(.notUnderstood(text)) }
+        perform(Heard(text: text, steps: [.ready(action)]))
+    }
+    var benchCanUndo: Bool { undoable != nil }
+}
