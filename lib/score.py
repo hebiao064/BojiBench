@@ -205,6 +205,9 @@ def summarize(questions, marks, phases):
     for name in ("today", "plan"):
         out[name] = rate(pick(lambda q: q["category"] == name))
         out[name + "_silent"] = rate(pick(lambda q: q["category"] == name), silent)
+    for field in ("level", "author"):
+        out[field] = {v: rate(pick(lambda q: q.get(field) == v))
+                      for v in sorted({q[field] for q in scored if field in q})}
     out["tags"] = {t: rate(pick(lambda q: t in q["tags"])) for t in sorted({t for q in scored for t in q["tags"]})}
     of = lambda kind: pick(lambda q: q["expect"] == "do" and any(a["do"] == kind for a in q["answers"][0]["actions"]))
     out["kinds"] = {k: {"right": rate(of(k)), "silent": rate(of(k), silent)} for k in sorted({a["do"] for q in scored if q["expect"] == "do" for a in q["answers"][0]["actions"]})}
