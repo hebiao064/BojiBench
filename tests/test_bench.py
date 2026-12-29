@@ -356,6 +356,16 @@ class Homepage(unittest.TestCase):
                 self.assertTrue(os.path.exists(os.path.join(Q.ROOT, f[0] or f[1])), f)
         self.assertEqual([m[1] for m in readme.BLOCK.findall(self.read("README.md"))], [m[1] for m in readme.BLOCK.findall(self.read("README.en.md"))])
 
+    def test_news(self):
+        """每个上榜的云端型号在两份 README 的更新里都有一行，新的在上"""
+        board = {self.config["models"][e["model"]]["name"] for e in self.config["entrants"] if e.get("model") and charts.on_board(e, self.config)}
+        for path, head in (("README.md", "## 更新"), ("README.en.md", "## News")):
+            part = self.read(path).split(head + "\n")[1].split("\n## ")[0]
+            lines = [x for x in part.splitlines() if x.startswith("- ")]
+            dates = [re.match(r"- \[(\d{4}/\d\d/\d\d)\] ", x).group(1) for x in lines]
+            self.assertEqual(dates, sorted(dates, reverse=True))
+            self.assertEqual([m for m in sorted(board) if not any(re.search(re.escape(m) + r"(?!\.?\d)", x) for x in lines)], [])
+
     def test_svgs(self):
         import xml.dom.minidom
         used = set(re.findall(r'"assets/([^"]+)"', self.read("README.md") + self.read("README.en.md")))
