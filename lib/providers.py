@@ -243,8 +243,9 @@ class ClaudePlan(PlanCLI):
         text = json.loads(run("-p", "/usage", "--output-format", "json", "--safe-mode", "--no-session-persistence").stdout)["result"]
         week = re.search(r"Current week \(all models\): ([\d.]+)% used.*?resets (\w+ \d+)", text)
         short = re.search(r"Current session: ([\d.]+)% used", text)
+        own = {name: float(used) for name, used in re.findall(r"Current week \(([^)]+)\): ([\d.]+)% used", text) if name != "all models"}  # 有的型号另有一条周额度，比如 Fable
         return {"member": login.get("authMethod") == "claude.ai" and bool(login.get("subscriptionType")) and "using your subscription" in text, "week": float(week.group(1)), "week_id": week.group(2),
-                "short": float(short.group(1)) if short else None, "credits": None, "extra": None}
+                "short": float(short.group(1)) if short else None, "credits": None, "extra": None, "own": own}
 
 
 class GrokPlan(PlanCLI):
@@ -478,7 +479,7 @@ class PlanClient:
                     saved = json.load(f)
             name = self.provider["type"]
             if saved.get(name, {}).get("week_id") != now["week_id"]:
-                saved[name] = {"week_id": now["week_id"], "week": now["week"], "credits": now["credits"]}
+                saved[name] = {"week_id": now["week_id"], "week": now["week"], "credits": now["credits"], "own": now.get("own", {})}
                 os.makedirs(os.path.dirname(self.SAVED), exist_ok=True)
                 with open(self.SAVED, "w") as f:
                     json.dump(saved, f)
@@ -501,6 +502,9 @@ class PlanClient:
                 raise Refused("本周额度从 %g%% 用到 %g%%，到了 %g 个百分点的上限，停下" % (start["week"], now["week"], self.limits["week_points"]))
             if now["week"] >= self.limits["week_stop"]:
                 raise Refused("本周额度已经用了 %g%%，快到头了，停下" % now["week"])
+            for name, used in now.get("own", {}).items():  # 单独的额度用完也会开始扣超额，一样管；没记过开始时的用量就从 0 算，只会早停
+                if used - start.get("own", {}).get(name, 0) >= self.limits["week_points"] or used >= self.limits["week_stop"]:
+                    raise Refused("%s 单独的本周额度用到 %g%%，停下" % (name, used))
             self.used = now
             with PlanClient.busy, open(self.SAVED.replace("usage", "now-" + self.provider["type"]), "w") as f:
                 json.dump({**now, "start": start, "time": time.time()}, f)  # 看进度用

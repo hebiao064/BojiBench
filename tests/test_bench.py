@@ -437,7 +437,7 @@ mode = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mode")).re
 if sys.argv[1] == "auth":
     print(json.dumps({"authMethod": "claude.ai" if mode != "key" else "api_key", "subscriptionType": "max" if mode != "key" else None}))
 elif "/usage" in sys.argv:
-    print(json.dumps({"result": "You are currently using your subscription\\n\\nCurrent week (all models): %s%% used · day 6 of 7 · resets Dec 29 at 7pm" % (mode if mode.isdigit() else 10)}))
+    print(json.dumps({"result": "You are currently using your subscription\\n\\nCurrent week (all models): %s%% used · day 6 of 7 · resets Dec 29 at 7pm\\nCurrent week (Fable): %s%% used · resets Dec 29 at 7pm" % (mode if mode.isdigit() else 10, mode[3:] if mode.startswith("own") else 2)}))
 else:
     leaked = [k for k in os.environ if "KEY" in k or "TOKEN" in k and k != "MAX_THINKING_TOKENS"]
     print(json.dumps({"type": "system", "subtype": "init", "apiKeySource": "none", "tools": []}))
@@ -487,6 +487,12 @@ class Plans(unittest.TestCase):
             self.client("90")  # 快到头了
         with self.assertRaises(providers.Refused):
             self.client("overage").ask("m", "low", self.ask, {})  # 额外付费
+        c = self.client("own2")
+        self.mode("own21")
+        c.check()
+        self.mode("own22")  # 某个型号单独的周额度多用了 20 个百分点，总额度没动
+        with self.assertRaisesRegex(providers.Refused, "Fable"):
+            c.check()
         c = self.client("10")
         self.mode("29")
         for _ in range(10):

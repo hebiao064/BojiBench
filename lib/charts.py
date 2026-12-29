@@ -319,10 +319,10 @@ def cost(c, result, config):
     y = head(c, c.say(("正确率和费用", "Accuracy against cost")),
              c.say((one[0] + "越靠左上越划算。灰线连起来的，是花同样的钱找不到更准的。注意纵轴从 %d%% 开始，不是 0。" % round(low * 100), one[1] + "Up and to the left is better value. The grey line joins models nobody beats at the same price. Note the vertical axis starts at %d%%, not 0." % round(low * 100))))
     y = legend(c, y + 14, groups_of(rows))
-    L, R, T, H = (46, 22, y + 48, 330) if wide else (38, 12, y + 46, 300)
+    L, R, T, H = (46, 22, y + 48, 400) if wide else (38, 12, y + 46, 380)
     W = c.w - L - R
     prices = [price(r) for r in rows]
-    lo, hi = math.log10(min(prices) * (.8 if wide else .62)), math.log10(max(prices) * (1.35 if wide else 1.5))
+    lo, hi = math.log10(min(prices) * (.8 if wide else .62)), math.log10(max(prices) * (2.1 if wide else 2.9))  # 右边贵的几个挤在一起，留出写名字的地方
     X = lambda v: L + (math.log10(v) - lo) / (hi - lo) * W
     Y = lambda v: T + (1 - v) / (1 - low) * H
     for k in range(round(low * 100), 101, 5):
@@ -374,6 +374,12 @@ def cost(c, result, config):
             others = boxes + [box(m, m["at"]) for m in labels if m is not l and "at" in m]
             cost_of = lambda t: sum(hit(box(l, t), o) for o in others) + astray(l, t) + (1e5 if box(l, t)[0] < L - 6 or box(l, t)[2] > c.w or box(l, t)[1] < T - 46 or box(l, t)[3] > T + H else 0)
             l["at"] = min(l["tries"], key=lambda t: (round(cost_of(t)), l["tries"].index(t)))
+    for l in labels:  # 名字离点稍远的，用细线连上
+        (sx, sy), b = l["spot"], box(l, l["at"])
+        tx, ty = min(max(sx, b[0] + 3), b[2] - 3), min(max(sy, b[1] + 3), b[3] - 3)
+        far = math.hypot(tx - sx, ty - sy)
+        if far > 16:
+            c.line(sx + (tx - sx) * 8 / far, sy + (ty - sy) * 8 / far, tx, ty, "dim", 1)
     for l in labels:
         x, yy, anchor = l["at"][0]
         if not wide:
