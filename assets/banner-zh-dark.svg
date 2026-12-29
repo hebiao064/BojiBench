@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 132" width="860" height="132" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img"><title>GymGangCommandBench</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 132" width="860" height="132" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img"><title>薄肌bench</title>
 <rect x="0.0" y="41.0" width="4.4" height="10.0" fill="#338ced" rx="2"/>
 <rect x="8.0" y="35.0" width="4.4" height="22.0" fill="#338ced" rx="2"/>
 <rect x="16.0" y="28.0" width="4.4" height="36.0" fill="#338ced" rx="2"/>
 <rect x="24.0" y="37.0" width="4.4" height="18.0" fill="#e76624" rx="2"/>
 <rect x="32.0" y="31.0" width="4.4" height="30.0" fill="#e76624" rx="2"/>
 <rect x="40.0" y="40.0" width="4.4" height="12.0" fill="#e76624" rx="2"/>
-<text x="62.0" y="60.0" font-size="40" fill="#f0f6fc" font-weight="700" letter-spacing="-0.5">GymGang</text>
-<text x="253.0" y="60.0" font-size="40" fill="#9198a1" letter-spacing="-0.5">CommandBench</text>
+<text x="62.0" y="60.0" font-size="40" fill="#f0f6fc" font-weight="700" letter-spacing="-0.5">薄肌</text>
+<text x="148.0" y="60.0" font-size="40" fill="#9198a1" letter-spacing="-0.5">bench</text>
 <line x1="0.0" y1="86.0" x2="860.0" y2="86.0" stroke="#30363d" stroke-width="1"/>
 <text x="0.0" y="114.0" font-size="16" fill="#9198a1">健身时随口说一句，模型能不能在 App 里做对。只考文字，不考录音。</text>
 </svg>
