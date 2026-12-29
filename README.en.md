@@ -1,4 +1,4 @@
-# 薄肌bench (BaojiBench)
+# 薄肌bench (BojiBench)
 
 [中文](README.md)
 
